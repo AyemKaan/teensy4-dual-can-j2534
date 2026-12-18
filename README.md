@@ -13,7 +13,7 @@
 [![Hardware](https://img.shields.io/badge/Hardware-PJRC%20Teensy%204.0%20(Dual%20FlexCAN)-orange.svg)](#-3-hardware-wiring-33v-transceivers--third-party-pcb-credit)
 [![3D Enclosure](https://img.shields.io/badge/3D%20Enclosure-Support--Free%20PETG%20STL%20%2F%203MF-0ea5e9.svg)](#-4-3d-printable-dual-clamp-enclosure-enclosure_3d)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE.md)
-[![Language](https://img.shields.io/badge/Documentation-English%20(Default)%20%7C%20T%C3%BCrk%C3%A7e-blueviolet.svg)](YOL_HARITASI.md)
+[![Language](https://img.shields.io/badge/Documentation-English%20(Default)%20%7C%20T%C3%BCrk%C3%A7e-blueviolet.svg)](#turkce)
 
 </div>
 
@@ -152,11 +152,35 @@ Because the Dual-CAN hardware provides physical transceivers for **HS-CAN (Pins 
 │   │   └── teensy4_j2534_fw.ino.hex # Precompiled Teensy 4.0 firmware (FW=1.20.00)
 │   └── teensy4_j2534_fw.ino         # 64-MB RX FIFO + Dual-FlexCAN USB bridge firmware
 ├── LICENSE.md                       # Software, firmware & enclosure license (+ PCB exclusion)
-├── README.md                        # English documentation (this file)
+├── README.md                        # Documentation (English + Türkçe)
 ├── Teensy4_J2534_Config.exe         # Win32 Settings & Self-Test Utility
-├── Teensy4_J2534_Setup.exe          # Single-file UAC Setup (embeds x86/x64 DLLs & Config)
-└── YOL_HARITASI.md                  # Türkçe teknik dokümantasyon ve kurulum kılavuzu
+└── Teensy4_J2534_Setup.exe          # Single-file UAC Setup (embeds x86/x64 DLLs & Config)
 ```
+
+---
+
+<a id="turkce"></a>
+
+<details>
+<summary><strong>🇹🇷 Türkçe Özet, Kurulum &amp; 3D Kutu Kılavuzu (Açmak için tıklayın)</strong></summary>
+
+### Genel Bakış (`v1.2.0` / `FW=1.20.00`)
+Bu paket; **PJRC Teensy 4.0 (`i.MXRT1062` Çift FlexCAN)** donanımını Windows 10/11 üzerinde tüm **32-bit (`x86`) ve 64-bit (`x64`) OEM ve satış sonrası diyagnostik yazılımlarla** uyumlu evrensel bir **SAE J2534-1 (`04.04`) / J2534-2 PassThru** arayüzüne dönüştüren tek dosyalık kurulum sihirbazı, yapılandırma/test aracı, firmware ve **desteksiz 3D yazıcı muhafaza kutusunu** içerir.
+
+- **Sadece Çift Hatlı CAN (`HS-CAN` + `MS-CAN`):** `HS-CAN` (Pin 6/14, 500 kbps) ve `MS-CAN` (Pin 3/11, 125 kbps) desteklenir (`K-Line`, `SW-CAN` ve `DoIP` desteklenmez).
+- **3.3V Uyarısı:** Teensy 4.0 pinleri **5V toleranssızdır**; yalnızca **`SN65HVD230`** veya **`TJA1051T/3`** gibi **3.3V CAN transceiver** kullanın.
+- **Üçüncü Parti PCB Atfı (`hardware_pcb_reference/`):** Taşıyıcı PCB arşivi (`58.58 × 25.08 mm`) Ayem Kaan Yildirim tarafından çizilmemiştir; **Kiel Bryant / PCBWay Community (`P2 CEM Pin Decoder`)** kaynaklı olup yalnızca 3D kutu ölçülerine referans olarak eklenmiştir.
+
+### 3 Adımda Kurulum &amp; Test
+1. **Firmware Yükleme:** [`teensy4_j2534_fw/build/teensy4_j2534_fw.ino.hex`](teensy4_j2534_fw/build/teensy4_j2534_fw.ino.hex) dosyasını Teensy Loader ile karta yazın (veya [`teensy4_j2534_fw.ino`](teensy4_j2534_fw/teensy4_j2534_fw.ino) dosyasını Arduino IDE üzerinden `Teensy 4.0` / `USB Type: Serial` seçerek yükleyin).
+2. **Sürücü Kurulumu:** **`Teensy4_J2534_Setup.exe`** dosyasını çalıştırın → **UAC** onayı verin → **"Sürücüyü Kur (Yükle)"** butonuna tıklayın (32-bit ve 64-bit sürücüleri otomatik kaydeder).
+3. **Donanım Testi &amp; Voltaj Ayarı:** **`Teensy4_J2534_Config.exe`** içinden **"Donanım &amp; Loopback Testi"** ile CAN1/CAN2 haberleşmesini doğrulayın. Pin `14` (`A0`) üzerinde donanımsal voltaj bölücü yoksa ODIS/ISTA+/Techstream gibi yazılımlar için **`Harici OEM Voltaj Modu (12.6V)`** kutusunu açabilirsiniz (`volvo_diag_server.exe` çağrılarında gerçek voltaj okunmaya devam eder).
+
+### 3D Yazıcı Muhafaza Kutusu (`enclosure_3d/output/`)
+- **Ölçüler:** `142.70 × 33.00 × 30.96 mm` (desteksiz baskı, ön Micro-USB + arka OBD kablo kelepçeli, `5` soğutucu kanallı, `PROG` buton delikli).
+- **Önerilen PETG Baskı Ayarları:** `0.6 mm` nozül (`0.62 mm` hat kalınlığı), `0.24 mm` katman, `3` duvar, `%15` Gyroid dolgu, **Destek: KAPALI** (~`45 g` PETG). Önce [`05_tolerans_testi.stl`](enclosure_3d/output/05_tolerans_testi.stl) (~`4 g`) basıp M3 vida ve kablo geçişlerini kontrol etmeniz önerilir; 4 parçalık hazır tabla [`hepsi_tek_tabla.3mf`](enclosure_3d/output/hepsi_tek_tabla.3mf) dosyasındadır.
+
+</details>
 
 ---
 
