@@ -1,0 +1,31 @@
+# Private driver, installer & CAD source code (never publish to GitHub)
+teensy_j2534.cpp
+teensy_j2534.def
+teensy_j2534.rc
+teensy_j2534.dll
+teensy_j2534_x64.dll
+build_teensy_j2534.bat
+register_teensy_j2534.bat
+driver_installer/
+enclosure_3d/generate_enclosure.py
+
+# Build & compiler temporaries
+*.obj
+*.res
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.log
+
+# Arduino/Teensy intermediate build outputs (keep precompiled .hex)
+teensy4_j2534_fw/build/*.lst
+teensy4_j2534_fw/build/*.elf
+teensy4_j2534_fw/build/*.sym
+teensy4_j2534_fw/build/*.eep
+
+# Python / OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
