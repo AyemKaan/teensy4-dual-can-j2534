@@ -1,0 +1,8 @@
+G04 Teensy 4.0 All-in-One Dual-CAN + K-Line + VBATT J2534 PCB (Bottom Silkscreen)*
+%MOMM*%
+%FSLAX34Y34*%
+%LPD*%
+G01*
+%ADD10C,0.1500*%
+D10*
+M02*

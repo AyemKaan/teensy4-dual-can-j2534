@@ -1,0 +1,21 @@
+{
+  "Header": {
+    "Comment": "All values are metric (mm) - All-in-One Dual-CAN + K-Line + L-Line + VBATT J2534 PCB",
+    "GenerationSoftware": {
+      "Application": "Teensy4_J2534_AllInOne_PCB_CAD",
+      "Version": "1.3.0"
+    },
+    "Part": "Single"
+  },
+  "Overall": {
+    "BoardThickness": 1.60,
+    "LayerNumber": 2,
+    "Name": {
+      "ProjectId": "Teensy4_AllInOne_J2534_v1.3.0"
+    },
+    "Size": {
+      "X": 58.57875,
+      "Y": 25.0825
+    }
+  }
+}

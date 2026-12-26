@@ -1,0 +1,23 @@
+Designator,Qty,Comment / Value,Footprint,LCSC Part #,Mount,Notes
+MOD1,1,PJRC Teensy 4.0,Teensy_4.0_2x14_2.54mm,THT-USER,THT,Mount on 2x14 low-profile headers; leave VIN (T1) unconnected
+J1,1,OBD-II 8-Pin Header (2x4),PinHeader_2x04_P2.54mm,C492407,THT,1:CAN1_H(6) 2:CAN1_L(14) 3:CAN2_H(3) 4:CAN2_L(11) 5:GND(4+5) 6:K(7) 7:L(15) 8:+12V(16)
+U1,1,SN65HVD230DR,SOIC-8_3.9x4.9mm_P1.27mm,C12084,SMD,HS-CAN1 (500 kbps) 3.3V transceiver -> OBD Pins 6/14
+C5,1,100nF 50V,0805,C49678,SMD,U1 VCC decoupling
+R7,1,10k 1%,0805,C17414,SMD,U1 slope-control Rs
+U2,1,SN65HVD230DR,SOIC-8_3.9x4.9mm_P1.27mm,C12084,SMD,MS-CAN2 (125 kbps) 3.3V transceiver -> OBD Pins 3/11
+C6,1,100nF 50V,0805,C49678,SMD,U2 VCC decoupling
+R8,1,10k 1%,0805,C17414,SMD,U2 slope-control Rs
+U3,1,L9637D,SOIC-8_3.9x4.9mm_P1.27mm,C52052,SMD,"ISO9141/14230 K-Line transceiver (VCC=3.3V ONLY, VS/LI=+12V)"
+C2,1,100nF 50V,0805,C49678,SMD,U3 VCC (3.3V) decoupling
+C3,1,100nF 100V,0805,C28233,SMD,U3 VS (+12V) decoupling
+C4,1,2.2nF 50V,0805,C28234,SMD,K-Line EMI filter
+R2,1,22k 1%,0805,C17560,SMD,VBATT divider bottom leg
+C1,1,10nF 100V,0805,C1710,SMD,VBATT ADC RC filter
+D2,1,BAT54S,SOT-23,C37703,SMD,Dual Schottky clamp protecting Pin 14 (A0)
+R1,1,100k 1%,0805,C17407,SMD,VBATT divider top leg (122/22)
+Q1,1,2N7002,SOT-23,C8545,SMD,Optional pre-2001 L-Line open-drain MOSFET
+R5,1,100R 1%,0805,C17408,SMD,Q1 gate series resistor
+R6,1,22k 1%,0805,C17560,SMD,Q1 gate pull-down resistor
+R3,1,510R 1W,2512_1W,C284794,SMD,K-Line +12V pull-up (OBD 7)
+R4,1,510R 1W,2512_1W,C284794,SMD,L-Line +12V pull-up (OBD 15)
+D1,1,SMAJ18A,SMA_DO-214AC,C123892,SMD,18V unidirectional TVS (cathode band -> +12V bottom)

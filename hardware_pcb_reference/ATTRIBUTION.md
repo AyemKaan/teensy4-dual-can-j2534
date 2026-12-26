@@ -14,5 +14,5 @@ was **NOT designed or authored by Ayem Kaan Yildirim**.
 
 ## Purpose & Licensing Notice
 
-- This archive is included strictly as a third-party mechanical and electrical hardware reference matching the `58.58 × 25.08 mm` carrier board modeled in [`../enclosure_3d/generate_enclosure.py`](../enclosure_3d/generate_enclosure.py).
+- This archive is included strictly as a third-party mechanical and electrical hardware reference matching the `58.58 × 25.08 mm` Dual-CAN carrier board housed inside [`../enclosure_3d/perfboard_modular/`](../enclosure_3d/perfboard_modular/). The enclosure's front `55.64 × 35.00 mm` bay houses the companion `K-Line / L-Line / VBATT` perfboard module.
 - All intellectual property, design credit, and rights for the carrier PCB belong exclusively to its original creator(s). It is **excluded** from the proprietary software/enclosure license terms in [`../LICENSE.md`](../LICENSE.md).

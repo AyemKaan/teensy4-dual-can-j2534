@@ -5,8 +5,10 @@
 // Hardware Pinout (3.3V Logic ONLY - Do NOT connect 5V transceivers!):
 //   CAN1 (HS-CAN, 500 kbps): Pin 22 (CTX1), Pin 23 (CRX1) -> OBD Pins 6 / 14
 //   CAN2 (MS-CAN, 125 kbps): Pin 1  (CTX2), Pin 0  (CRX2) -> OBD Pins 3 / 11
+//   K-Line (ISO9141/14230):  Pin 7  (RX2),  Pin 8  (TX2)  -> L9637D -> OBD Pin 7
+//   L-Line (Optional Init):  Pin 6  (TX)   -> 2N7000 (HIGH=0V active, LOW=+12V idle) -> OBD Pin 15
 //   Pins 2 & 3 (optional external timing jumpers): forced INPUT_DISABLE
-//   ADC  (Optional VBATT):   Pin 14 (A0) via 100k / 22k divider from OBD Pin 16
+//   ADC  (Optional VBATT):   Pin 14 (A0) via 100k / 22k divider + 10nF cap from OBD Pin 16
 //   LED  (Activity):         Pin 13 (LED_BUILTIN)
 // ============================================================================
 
@@ -18,16 +20,21 @@
 FlexCAN_T4<CAN1, RX_SIZE_256, TX_SIZE_64> canHs;
 FlexCAN_T4<CAN2, RX_SIZE_256, TX_SIZE_64> canMs;
 
-static const uint8_t kVbattPin = 14; // A0
+static const uint8_t kKLineRxPin = 7; // Serial2 RX2
+static const uint8_t kKLineTxPin = 8; // Serial2 TX2
+static const uint8_t kLLineTxPin = 6; // 2N7000 gate (LOW = +12V idle, HIGH = 0V active)
+static const uint8_t kVbattPin = 14;  // A0
 static const uint8_t kLedPin = LED_BUILTIN;
 static const int kMaxPeriodicSlots = 16;
 
 struct PeriodicSlot {
   bool active = false;
-  uint8_t bus = 1; // 1 = HS-CAN, 2 = MS-CAN
+  uint8_t bus = 1; // 1 = HS-CAN, 2 = MS-CAN, 3 = K-Line
   uint32_t intervalMs = 4000;
   uint32_t lastSentMs = 0;
   CAN_message_t msg;
+  uint8_t kBuf[16];
+  uint8_t kLen = 0;
 };
 
 static bool busOpen[2] = { false, false };
@@ -49,10 +56,27 @@ static uint32_t txBusySinceMs[2] = { 0, 0 };
 static bool lastNoAck[2] = { false, false };
 static bool suppressRxEmit = false;
 
-static char cmdBuf[220];
+static char cmdBuf[768];
 static size_t cmdLen = 0;
 static uint32_t ledOffAtMs = 0;
 static bool ledOn = false;
+
+// --- K-Line (Bus 3: Serial2 + L-Line Pin 6) State ---
+static uint8_t kSer2RxMem[512];
+static uint8_t kSer2TxMem[512];
+static bool ser2MemAdded = false;
+static bool kOpen = false;
+static bool kLoop = false;
+static uint32_t kBaud = 10400;
+static uint32_t kGapUs = 15000;
+static uint32_t kP4Us = 5000;
+static uint8_t kParity = 0;   // 0=NONE, 1=ODD, 2=EVEN
+static uint8_t kDataBits = 8; // 7 or 8
+static bool kOnly = false;
+static uint8_t kRxBuf[300];
+static uint16_t kRxLen = 0;
+static uint32_t kRxStartUs = 0;
+static uint32_t kLastRxByteUs = 0;
 
 static void pulseLed(uint32_t durationMs = 15) {
   digitalWriteFast(kLedPin, HIGH);
@@ -243,24 +267,158 @@ static void emitRxLine(uint8_t busNum, const CAN_message_t& m, bool isTxEcho) {
 }
 
 static uint32_t readBatteryMillivolts() {
-  // Floating-pin guard: brief pulldown check before high-Z measurement
+  // Brief floating-pin guard before settling for C1=10nF across 100k||22k (tau ~180 us)
   pinMode(kVbattPin, INPUT_PULLDOWN);
-  delayMicroseconds(25);
+  delayMicroseconds(15);
   int pdRaw = analogRead(kVbattPin);
-  if (pdRaw < 150) {
+  pinMode(kVbattPin, INPUT_DISABLE);
+  if (pdRaw < 100) {
     return 0; // Pin unwired / floating
   }
 
-  pinMode(kVbattPin, INPUT_DISABLE);
-  delayMicroseconds(60);
+  delayMicroseconds(800);
   uint32_t sum = 0;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 16; i++) {
     sum += (uint32_t)analogRead(kVbattPin);
-    delayMicroseconds(10);
+    delayMicroseconds(15);
   }
   // Divider ratio for 100k top + 22k bottom: V_in = V_adc * (122 / 22)
-  uint64_t mv = ((uint64_t)sum * 3300ULL * 122ULL) / (8ULL * 4095ULL * 22ULL);
+  uint64_t mv = ((uint64_t)sum * 3300ULL * 122ULL) / (16ULL * 4095ULL * 22ULL);
   return (uint32_t)mv;
+}
+
+static uint16_t kSerialFormat() {
+  if (kDataBits == 7) {
+    if (kParity == 1) return SERIAL_7O1;
+    if (kParity == 2) return SERIAL_7E1;
+    return SERIAL_8N1; // Teensy 4.0 LPUART has no SERIAL_7N1
+  }
+  if (kParity == 1) return SERIAL_8O1;
+  if (kParity == 2) return SERIAL_8E1;
+  return SERIAL_8N1;
+}
+
+static void beginKLineUart() {
+  if (!ser2MemAdded) {
+    Serial2.addMemoryForRead(kSer2RxMem, sizeof(kSer2RxMem));
+    Serial2.addMemoryForWrite(kSer2TxMem, sizeof(kSer2TxMem));
+    ser2MemAdded = true;
+  }
+  digitalWriteFast(kLLineTxPin, LOW); // L-Line idle (+12V)
+  Serial2.begin(kBaud, kSerialFormat());
+}
+
+static void driveInitBit(bool dominantLow, bool driveLLine) {
+  if (dominantLow) {
+    digitalWriteFast(kKLineTxPin, LOW);
+    digitalWriteFast(kLLineTxPin, driveLLine ? HIGH : LOW); // Inverted 2N7000 open-drain
+  } else {
+    digitalWriteFast(kKLineTxPin, HIGH);
+    digitalWriteFast(kLLineTxPin, LOW);
+  }
+}
+
+static void waitUsServiceCan(uint32_t waitUs) {
+  uint32_t t0 = micros();
+  while ((uint32_t)(micros() - t0) < waitUs) {
+    for (int idx = 0; idx < 2; idx++) {
+      if (!busOpen[idx]) continue;
+      pumpTxQueue(idx);
+      for (int g = 0; g < 4; g++) {
+        uint64_t rem = (idx == 0) ? canHs.events() : canMs.events();
+        if ((rem >> 12) == 0) break;
+      }
+    }
+  }
+}
+
+static bool parseHexBytesVar(const char* hexStr, uint16_t count, uint8_t* outBuf) {
+  if (count == 0 || !hexStr || hexStr[0] == '-' || hexStr[0] == '\0') return (count == 0);
+  const char* p = hexStr;
+  for (uint16_t i = 0; i < count; i++) {
+    while (*p == ' ' || *p == '\t') p++;
+    int hi = hexVal(*p);
+    if (hi < 0) return false;
+    p++;
+    int lo = hexVal(*p);
+    if (lo < 0) return false;
+    p++;
+    outBuf[i] = (uint8_t)((hi << 4) | lo);
+  }
+  return true;
+}
+
+static void emitKRxLine(const uint8_t* buf, uint16_t len, bool isEcho, uint32_t tsUs) {
+  if (len == 0) return;
+  char hdr[48];
+  snprintf(hdr, sizeof(hdr), "KRX %lu %u ", (unsigned long)tsUs, (unsigned)len);
+  Serial.print(hdr);
+  static const char kHexDigits[] = "0123456789ABCDEF";
+  char hexChunk[65];
+  uint16_t idx = 0;
+  while (idx < len) {
+    uint16_t n = 0;
+    while (idx < len && n < 64) {
+      uint8_t b = buf[idx++];
+      hexChunk[n++] = kHexDigits[(b >> 4) & 0x0F];
+      hexChunk[n++] = kHexDigits[b & 0x0F];
+    }
+    hexChunk[n] = '\0';
+    Serial.print(hexChunk);
+  }
+  Serial.println(isEcho ? " 1" : " 0");
+  pulseLed(10);
+}
+
+static uint16_t sendKLineBytes(const uint8_t* data, uint16_t len, bool emitLoopEcho) {
+  if (kRxLen > 0) {
+    emitKRxLine(kRxBuf, kRxLen, false, kRxStartUs);
+    kRxLen = 0;
+  }
+  uint16_t echoed = 0;
+  for (uint16_t i = 0; i < len; i++) {
+    Serial2.write(data[i]);
+    Serial2.flush();
+    delayMicroseconds(200);
+    while (Serial2.available() > 0 && echoed < (uint16_t)(i + 1)) {
+      Serial2.read();
+      echoed++;
+    }
+    if ((uint16_t)(i + 1) < len && kP4Us > 200) {
+      waitUsServiceCan(kP4Us - 200);
+    }
+  }
+  delayMicroseconds(150);
+  while (Serial2.available() > 0 && echoed < len) {
+    Serial2.read();
+    echoed++;
+  }
+  if (emitLoopEcho) {
+    emitKRxLine(data, len, true, micros());
+  }
+  return echoed;
+}
+
+static bool readKByteTimeout(uint32_t timeoutMs, uint8_t& outByte) {
+  uint32_t t0 = millis();
+  while ((uint32_t)(millis() - t0) < timeoutMs) {
+    if (Serial2.available() > 0) {
+      int c = Serial2.read();
+      if (c >= 0) {
+        outByte = (uint8_t)c;
+        return true;
+      }
+    }
+    for (int idx = 0; idx < 2; idx++) {
+      if (!busOpen[idx]) continue;
+      pumpTxQueue(idx);
+      for (int g = 0; g < 4; g++) {
+        uint64_t rem = (idx == 0) ? canHs.events() : canMs.events();
+        if ((rem >> 12) == 0) break;
+      }
+    }
+  }
+  return false;
 }
 
 static char* nextToken(char*& cursor) {
@@ -285,12 +443,12 @@ static void handleCommand(char* line) {
 
   if (strcmp(cmd, "PING") == 0) {
     pulseLed(20);
-    Serial.println("PONG TEENSY4_VOLVO_J2534 v1.2");
+    Serial.println("PONG TEENSY4_VOLVO_J2534 v1.3");
     return;
   }
 
   if (strcmp(cmd, "VER") == 0) {
-    Serial.println("OK VER FW=1.20.00 HW=Teensy4.0-iMXRT1062-DualFlexCAN-64MBFIFO");
+    Serial.println("OK VER FW=1.30.00 HW=Teensy4.0-iMXRT1062-DualCAN-KLine");
     return;
   }
 
@@ -312,6 +470,22 @@ static void handleCommand(char* line) {
     int bus = atoi(tBus);
     uint32_t baud = (uint32_t)strtoul(tBaud, nullptr, 10);
     bool loop = tLoop ? (atoi(tLoop) != 0) : false;
+    if (bus == 3) {
+      if (baud < 1200 || baud > 250000) {
+        Serial.println("ERR OPEN INVALID_PARAM");
+        return;
+      }
+      kBaud = baud;
+      kLoop = loop;
+      kOpen = true;
+      kRxLen = 0;
+      beginKLineUart();
+      while (Serial2.available() > 0) Serial2.read();
+      pulseLed(25);
+      Serial.print("OK OPEN 3 ");
+      Serial.println(baud);
+      return;
+    }
     if ((bus != 1 && bus != 2) || baud < 10000 || baud > 1000000) {
       Serial.println("ERR OPEN INVALID_PARAM");
       return;
@@ -334,7 +508,7 @@ static void handleCommand(char* line) {
   if (strcmp(cmd, "CLOSE") == 0) {
     char* tBus = nextToken(cursor);
     int bus = tBus ? atoi(tBus) : 0;
-    if (bus == 0 || bus == 1 || bus == 2) {
+    if (bus == 0 || bus == 1 || bus == 2 || bus == 3) {
       for (int i = 0; i < kMaxPeriodicSlots; i++) {
         if (bus == 0 || periodicSlots[i].bus == bus) periodicSlots[i].active = false;
       }
@@ -354,6 +528,13 @@ static void handleCommand(char* line) {
         busOpen[1] = false;
         clearSwTx(1);
       }
+      if (bus == 0 || bus == 3) {
+        if (kOpen) Serial2.end();
+        pinMode(kKLineTxPin, INPUT_PULLUP);
+        digitalWriteFast(kLLineTxPin, LOW);
+        kOpen = false;
+        kRxLen = 0;
+      }
       Serial.print("OK CLOSE ");
       Serial.println(bus);
     } else {
@@ -371,6 +552,12 @@ static void handleCommand(char* line) {
     }
     int bus = atoi(tBus);
     int val = atoi(tVal) ? 1 : 0;
+    if (bus == 3) {
+      kLoop = (val != 0);
+      Serial.print("OK LOOP 3 ");
+      Serial.println(val);
+      return;
+    }
     if (bus != 1 && bus != 2) {
       Serial.println("ERR LOOP INVALID_BUS");
       return;
@@ -386,6 +573,14 @@ static void handleCommand(char* line) {
   if (strcmp(cmd, "CLEAR") == 0) {
     char* tBus = nextToken(cursor);
     int bus = tBus ? atoi(tBus) : 1;
+    if (bus == 3) {
+      if (kOpen) {
+        while (Serial2.available() > 0) Serial2.read();
+      }
+      kRxLen = 0;
+      Serial.println("OK CLEAR 3");
+      return;
+    }
     if (bus != 1 && bus != 2) {
       Serial.println("ERR CLEAR INVALID_BUS");
       return;
@@ -501,6 +696,241 @@ static void handleCommand(char* line) {
     return;
   }
 
+  if (strcmp(cmd, "KCFG") == 0) {
+    char* tGap = nextToken(cursor);
+    char* tP4 = nextToken(cursor);
+    char* tPar = nextToken(cursor);
+    char* tBits = nextToken(cursor);
+    char* tKOnly = nextToken(cursor);
+    if (!tGap || !tP4 || !tPar || !tBits || !tKOnly) {
+      Serial.println("ERR KCFG MISSING_ARGS");
+      return;
+    }
+    uint32_t gapUs = (uint32_t)strtoul(tGap, nullptr, 10);
+    uint32_t p4Us = (uint32_t)strtoul(tP4, nullptr, 10);
+    int par = atoi(tPar);
+    int bits = atoi(tBits);
+    int ko = atoi(tKOnly);
+    if (gapUs < 4000) gapUs = 4000;
+    if (gapUs > 100000) gapUs = 100000;
+    if (p4Us > 50000) p4Us = 50000;
+    if (par < 0 || par > 2) par = 0;
+    if (bits != 7 && bits != 8) bits = 8;
+
+    bool fmtChanged = ((uint8_t)par != kParity) || ((uint8_t)bits != kDataBits);
+    kGapUs = gapUs;
+    kP4Us = p4Us;
+    kParity = (uint8_t)par;
+    kDataBits = (uint8_t)bits;
+    kOnly = (ko != 0);
+    if (kOpen && fmtChanged) {
+      beginKLineUart();
+    }
+    Serial.println("OK KCFG");
+    return;
+  }
+
+  if (strcmp(cmd, "KTX") == 0) {
+    char* tLen = nextToken(cursor);
+    while (*cursor == ' ' || *cursor == '\t') cursor++;
+    if (!tLen) {
+      Serial.println("ERR KTX MISSING_ARGS");
+      return;
+    }
+    if (!kOpen) {
+      Serial.println("ERR KTX BUS_CLOSED");
+      return;
+    }
+    int lenInt = atoi(tLen);
+    if (lenInt < 1 || lenInt > 265) {
+      Serial.println("ERR KTX INVALID_LEN");
+      return;
+    }
+    uint8_t buf[265];
+    if (!parseHexBytesVar(cursor, (uint16_t)lenInt, buf)) {
+      Serial.println("ERR KTX BAD_HEX");
+      return;
+    }
+    uint16_t ec = sendKLineBytes(buf, (uint16_t)lenInt, kLoop);
+    Serial.print("OK KTX ");
+    Serial.println(ec);
+    return;
+  }
+
+  if (strcmp(cmd, "KFAST") == 0) {
+    char* tKOnly = nextToken(cursor);
+    char* tTinil = nextToken(cursor);
+    char* tTwup = nextToken(cursor);
+    char* tLen = nextToken(cursor);
+    while (*cursor == ' ' || *cursor == '\t') cursor++;
+    if (!tKOnly || !tTinil || !tTwup || !tLen) {
+      Serial.println("ERR KFAST MISSING_ARGS");
+      return;
+    }
+    if (!kOpen) {
+      Serial.println("ERR KFAST BUS_CLOSED");
+      return;
+    }
+    bool localKOnly = (atoi(tKOnly) != 0);
+    uint32_t tinilMs = (uint32_t)strtoul(tTinil, nullptr, 10);
+    uint32_t twupMs = (uint32_t)strtoul(tTwup, nullptr, 10);
+    int lenInt = atoi(tLen);
+    if (tinilMs < 5) tinilMs = 5;
+    if (tinilMs > 200) tinilMs = 200;
+    if (twupMs < tinilMs + 5) twupMs = tinilMs + 5;
+    if (twupMs > 400) twupMs = 400;
+    if (lenInt < 1 || lenInt > 265) {
+      Serial.println("ERR KFAST INVALID_LEN");
+      return;
+    }
+    uint8_t buf[265];
+    if (!parseHexBytesVar(cursor, (uint16_t)lenInt, buf)) {
+      Serial.println("ERR KFAST BAD_HEX");
+      return;
+    }
+
+    Serial2.end();
+    pinMode(kKLineTxPin, OUTPUT);
+    driveInitBit(false, false);
+    driveInitBit(true, !localKOnly);
+    waitUsServiceCan(tinilMs * 1000UL);
+    driveInitBit(false, !localKOnly);
+    waitUsServiceCan((twupMs - tinilMs) * 1000UL);
+
+    beginKLineUart();
+    while (Serial2.available() > 0) Serial2.read();
+    kRxLen = 0;
+    sendKLineBytes(buf, (uint16_t)lenInt, kLoop);
+    Serial.println("OK KFAST");
+    return;
+  }
+
+  if (strcmp(cmd, "K5BAUD") == 0) {
+    char* tAddr = nextToken(cursor);
+    char* tKOnly = nextToken(cursor);
+    char* tMod = nextToken(cursor);
+    char* tW1 = nextToken(cursor);
+    char* tW2 = nextToken(cursor);
+    char* tW3 = nextToken(cursor);
+    char* tW4 = nextToken(cursor);
+    if (!tAddr || !tKOnly || !tMod || !tW1 || !tW2 || !tW3 || !tW4) {
+      Serial.println("ERR K5BAUD MISSING_ARGS");
+      return;
+    }
+    if (!kOpen) {
+      Serial.println("ERR K5BAUD BUS_CLOSED");
+      return;
+    }
+    uint8_t rawAddr = (uint8_t)(strtoul(tAddr, nullptr, 16) & 0xFF);
+    bool localKOnly = (atoi(tKOnly) != 0);
+    int mod = atoi(tMod);
+    uint32_t w1Ms = (uint32_t)strtoul(tW1, nullptr, 10);
+    uint32_t w2Ms = (uint32_t)strtoul(tW2, nullptr, 10);
+    uint32_t w3Ms = (uint32_t)strtoul(tW3, nullptr, 10);
+    uint32_t w4Ms = (uint32_t)strtoul(tW4, nullptr, 10);
+
+    // 7-odd-1 parity when address <= 0x7F (e.g. 0x33 -> 0xB3, 0x01 -> 0x01)
+    uint8_t wireAddr = rawAddr;
+    if (rawAddr <= 0x7F) {
+      uint8_t ones = 0;
+      for (int b = 0; b < 7; b++) {
+        if ((rawAddr >> b) & 1) ones++;
+      }
+      if ((ones % 2) == 0) wireAddr = (uint8_t)(rawAddr | 0x80);
+    }
+
+    Serial2.end();
+    pinMode(kKLineTxPin, OUTPUT);
+    driveInitBit(false, false);
+    // Start bit (dominant LOW)
+    driveInitBit(true, !localKOnly);
+    waitUsServiceCan(200000UL);
+    // 8 data bits LSB-first
+    for (int b = 0; b < 8; b++) {
+      bool bitHigh = ((wireAddr >> b) & 1) != 0;
+      driveInitBit(!bitHigh, !localKOnly);
+      waitUsServiceCan(200000UL);
+    }
+    // Stop bit (recessive HIGH)
+    driveInitBit(false, !localKOnly);
+    waitUsServiceCan(200000UL);
+
+    beginKLineUart();
+    while (Serial2.available() > 0) Serial2.read();
+    kRxLen = 0;
+
+    uint8_t syncByte = 0, kw1 = 0, kw2 = 0;
+    uint32_t tSync = (w1Ms > 350UL ? w1Ms : 350UL) + 150UL;
+    if (!readKByteTimeout(tSync, syncByte) || (syncByte & 0x7F) != 0x55) {
+      Serial.println("ERR K5BAUD TIMEOUT_SYNC");
+      return;
+    }
+    uint32_t tKw1 = (w2Ms > 50UL ? w2Ms : 50UL) + 100UL;
+    uint32_t tKw2 = (w3Ms > 50UL ? w3Ms : 50UL) + 100UL;
+    if (!readKByteTimeout(tKw1, kw1) || !readKByteTimeout(tKw2, kw2)) {
+      Serial.println("ERR K5BAUD TIMEOUT_KW");
+      return;
+    }
+
+    if (mod == 0 || mod == 2) {
+      uint32_t d4 = w4Ms;
+      if (d4 < 25UL) d4 = 25UL;
+      if (d4 > 50UL) d4 = 50UL;
+      waitUsServiceCan(d4 * 1000UL);
+      uint8_t invKw2 = (uint8_t)((~kw2) & 0xFF);
+      sendKLineBytes(&invKw2, 1, false);
+      if (mod == 0) {
+        uint8_t ack = 0;
+        uint32_t tAck = (w4Ms > 60UL ? w4Ms : 60UL) + 150UL;
+        if (readKByteTimeout(tAck, ack)) {
+          if (ack != (uint8_t)((~wireAddr) & 0xFF) && ack != (uint8_t)((~rawAddr) & 0xFF)) {
+            kRxBuf[0] = ack;
+            kRxLen = 1;
+            kRxStartUs = micros();
+            kLastRxByteUs = kRxStartUs;
+          }
+        }
+      }
+    }
+
+    char out[32];
+    snprintf(out, sizeof(out), "OK K5BAUD %02X %02X", (unsigned)kw1, (unsigned)kw2);
+    Serial.println(out);
+    return;
+  }
+
+  if (strcmp(cmd, "KPTX_ADD") == 0) {
+    char* tSlot = nextToken(cursor);
+    char* tInt = nextToken(cursor);
+    char* tLen = nextToken(cursor);
+    while (*cursor == ' ' || *cursor == '\t') cursor++;
+    if (!tSlot || !tInt || !tLen) {
+      Serial.println("ERR KPTX_ADD MISSING_ARGS");
+      return;
+    }
+    int slot = atoi(tSlot);
+    uint32_t intervalMs = (uint32_t)strtoul(tInt, nullptr, 10);
+    int lenInt = atoi(tLen);
+    if (slot < 0 || slot >= kMaxPeriodicSlots || intervalMs < 5 || lenInt < 1 || lenInt > 16) {
+      Serial.println("ERR KPTX_ADD INVALID_PARAM");
+      return;
+    }
+    PeriodicSlot& ps = periodicSlots[slot];
+    if (!parseHexBytesVar(cursor, (uint16_t)lenInt, ps.kBuf)) {
+      ps.active = false;
+      Serial.println("ERR KPTX_ADD BAD_HEX");
+      return;
+    }
+    ps.active = true;
+    ps.bus = 3;
+    ps.intervalMs = intervalMs;
+    ps.lastSentMs = millis();
+    ps.kLen = (uint8_t)lenInt;
+    Serial.print("OK KPTX_ADD ");
+    Serial.println(slot);
+    return;
+  }
+
   Serial.println("ERR UNKNOWN_CMD");
 }
 
@@ -509,6 +939,9 @@ void setup() {
   digitalWriteFast(kLedPin, HIGH);
   pinMode(2, INPUT_DISABLE); // Isolated: bridged to Pin 23 (CRX1) on vtl/volvo-cem-cracker PCB
   pinMode(3, INPUT_DISABLE); // Isolated: CALC_BYTES_PIN on vtl/volvo-cem-cracker
+  pinMode(kLLineTxPin, OUTPUT);
+  digitalWriteFast(kLLineTxPin, LOW); // L-Line idle (+12V) via 2N7000
+  pinMode(kKLineTxPin, INPUT_PULLUP);
   analogReadResolution(12);
 
   // Set FlexCAN_T4 isEventsUsed = 1 so FIFO ISRs enqueue RX frames for loop() events()
@@ -550,11 +983,41 @@ void loop() {
     }
   }
 
-  // 3. Fire due periodic CAN messages (e.g. D2 KeepDiagSession 0x000FFFFE every 4000ms)
+  // 2b. Service K-Line RX bytes and frame inter-byte gap flush
+  if (kOpen) {
+    while (Serial2.available() > 0) {
+      int b = Serial2.read();
+      if (b < 0) break;
+      uint32_t nowUs = micros();
+      if (kRxLen == 0) kRxStartUs = nowUs;
+      if (kRxLen < sizeof(kRxBuf)) {
+        kRxBuf[kRxLen++] = (uint8_t)b;
+      }
+      kLastRxByteUs = nowUs;
+      if (kRxLen >= 260) {
+        emitKRxLine(kRxBuf, kRxLen, false, kRxStartUs);
+        kRxLen = 0;
+      }
+    }
+    if (kRxLen > 0 && (uint32_t)(micros() - kLastRxByteUs) >= kGapUs) {
+      emitKRxLine(kRxBuf, kRxLen, false, kRxStartUs);
+      kRxLen = 0;
+    }
+  }
+
+  // 3. Fire due periodic CAN and K-Line messages
   uint32_t nowMs = millis();
   for (int i = 0; i < kMaxPeriodicSlots; i++) {
     PeriodicSlot& ps = periodicSlots[i];
     if (!ps.active) continue;
+    if (ps.bus == 3) {
+      if (!kOpen || kRxLen > 0) continue;
+      if ((uint32_t)(nowMs - ps.lastSentMs) >= ps.intervalMs) {
+        ps.lastSentMs = nowMs;
+        sendKLineBytes(ps.kBuf, ps.kLen, kLoop);
+      }
+      continue;
+    }
     int idx = ps.bus - 1;
     if (!busOpen[idx]) continue;
     if ((uint32_t)(nowMs - ps.lastSentMs) >= ps.intervalMs) {
