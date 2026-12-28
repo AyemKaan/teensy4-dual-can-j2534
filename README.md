@@ -13,7 +13,7 @@
 [![Custom PCB](https://img.shields.io/badge/Custom%20PCB-All--in--One%2058.58%C3%9725.08%20mm%20Gerbers-10b981.svg)](#3-option-a-unified-all-in-one-2-layer-custom-pcb-recommended)
 [![Hardware](https://img.shields.io/badge/Hardware-PJRC%20Teensy%204.0%20(Dual%20FlexCAN%20%2B%20L9637D%20K--Line%20%2B%20VBATT)-orange.svg)](#4-option-b-modular-hand-wired-build-dual-can-carrier-pcb--1410-perfboard)
 [![3D Enclosures](https://img.shields.io/badge/3D%20Enclosures-2%20Dedicated%20PETG%20Cases-0ea5e9.svg)](#5-3d-printable-dual-clamp-enclosures-two-dedicated-variants)
-[![License](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE.md)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 </div>
 
@@ -366,7 +366,7 @@ With `ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`, `CAN=1`, `CAN_P
 │   ├── build/
 │   │   └── teensy4_j2534_fw.ino.hex                     # Precompiled firmware (FW=1.30.00)
 │   └── teensy4_j2534_fw.ino                             # Dual-FlexCAN + K-Line + VBATT firmware
-├── LICENSE.md                                           # Software, firmware & enclosure license
+├── LICENSE                                              # GNU General Public License v3.0 (GPL-3.0)
 ├── README.md                                            # Complete English documentation
 ├── Teensy4_J2534_Config.exe                             # Win32 Settings & 3-Bus Self-Test Tool
 └── Teensy4_J2534_Setup.exe                              # Single-file UAC Setup (x86/x64 DLLs)
@@ -378,4 +378,4 @@ With `ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`, `CAN=1`, `CAN_P
 
 Engineered by **[Ayem Kaan Yildirim](https://kaanyildirim.com/)** — *Automotive Systems & Energy Storage Engineer*.  
 Companion diagnostic suite: [`AyemKaan/volvo-obd-pro`](https://github.com/AyemKaan/volvo-obd-pro).  
-See [LICENSE.md](LICENSE.md) for terms of use and [`hardware_pcb_reference/ATTRIBUTION.md`](hardware_pcb_reference/ATTRIBUTION.md) for third-party PCB attribution. Not affiliated with PJRC, SAE International, Bosch, Volkswagen AG, Toyota, BMW, General Motors, Ford, Mercedes-Benz, Honda, or Volvo Car Corporation.
+See [LICENSE](LICENSE) (GNU GPL-3.0) for terms of use and [`hardware_pcb_reference/ATTRIBUTION.md`](hardware_pcb_reference/ATTRIBUTION.md) for third-party PCB attribution. Not affiliated with PJRC, SAE International, Bosch, Volkswagen AG, Toyota, BMW, General Motors, Ford, Mercedes-Benz, Honda, or Volvo Car Corporation.
