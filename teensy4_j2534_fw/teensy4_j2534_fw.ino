@@ -1,4 +1,13 @@
 // ============================================================================
+// Teensy 4.0 Dual-CAN J2534 PassThru Interface
+// Author  : Kaan Yıldırım (Ayem Kaan Yildirim)
+// Website : https://kaanyildirim.com/
+// Repo    : https://github.com/AyemKaan/teensy4-dual-can-j2534
+// Copyright (C) 2026 Kaan Yıldırım (Ayem Kaan Yildirim) — Licensed under GNU GPL-3.0
+// SPDX-License-Identifier: GPL-3.0-or-later
+// GPL-3.0 Sec. 7(b): Mandatory attribution — retain Kaan Yıldırım, https://kaanyildirim.com/ & https://github.com/AyemKaan/teensy4-dual-can-j2534 in all copies, UIs & forks.
+// ============================================================================
+// ============================================================================
 // Volvo OBD Professional - Teensy 4.0 Dual-CAN J2534 Bridge Firmware
 // Board: PJRC Teensy 4.0 (NXP i.MXRT1062, FlexCAN1 + FlexCAN2)
 //

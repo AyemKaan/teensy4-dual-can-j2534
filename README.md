@@ -379,3 +379,11 @@ With `ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`, `CAN=1`, `CAN_P
 Engineered by **[Ayem Kaan Yildirim](https://kaanyildirim.com/)** — *Automotive Systems & Energy Storage Engineer*.  
 Companion diagnostic suite: [`AyemKaan/volvo-obd-pro`](https://github.com/AyemKaan/volvo-obd-pro).  
 See [LICENSE](LICENSE) (GNU GPL-3.0) for terms of use and [`hardware_pcb_reference/ATTRIBUTION.md`](hardware_pcb_reference/ATTRIBUTION.md) for third-party PCB attribution. Not affiliated with PJRC, SAE International, Bosch, Volkswagen AG, Toyota, BMW, General Motors, Ford, Mercedes-Benz, Honda, or Volvo Car Corporation.
+
+---
+
+## License & Mandatory Attribution (GNU GPL-3.0 Section 7(b))
+
+- **Author:** [Kaan Yıldırım (Ayem Kaan Yildirim)](https://kaanyildirim.com/) · [GitHub](https://github.com/AyemKaan) · [Repository](https://github.com/AyemKaan/teensy4-dual-can-j2534)
+- **License:** Copyright (C) 2026 [Kaan Yıldırım](https://kaanyildirim.com/) — Licensed under the **GNU General Public License v3.0 (GPL-3.0)** (`SPDX-License-Identifier: GPL-3.0-or-later`). See [LICENSE](LICENSE).
+- **Mandatory Attribution Notice (GNU GPL-3.0 Section 7(b)):** Any copy, fork, redistribution, or derivative work must visibly retain **`Kaan Yıldırım`**, **`https://kaanyildirim.com/`**, and **`https://github.com/AyemKaan/teensy4-dual-can-j2534`** in source headers, documentation, exported reports, console banners, and interactive user interfaces (*Appropriate Legal Notices*). Removing attribution or closing the source terminates license rights. See [NOTICE](NOTICE).
