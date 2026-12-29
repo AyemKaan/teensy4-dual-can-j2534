@@ -313,9 +313,6 @@ With `ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`, `CAN=1`, `CAN_P
 
 ## 7. Quick Start & Installation (`v1.3.0`)
 
-> [!NOTE]
-> **Windows Defender / SmartScreen False Positive Notice:** Because `Teensy4_J2534_Setup.exe` and `Teensy4_J2534_Config.exe` are unsigned open-source Windows binaries, Windows Defender may occasionally show an ML heuristic warning (`Trojan:Win32/Wacatac.B!ml`) or SmartScreen prompt. Always verify the official **SHA-256** checksums listed on the [v1.3.0 Release](https://github.com/AyemKaan/teensy4-dual-can-j2534/releases/tag/v1.3.0) before running.
-
 1. **Flash Teensy 4.0 Firmware (`FW=1.30.00`):**
    - Flash the precompiled [`teensy4_j2534_fw/build/teensy4_j2534_fw.ino.hex`](teensy4_j2534_fw/build/teensy4_j2534_fw.ino.hex) via Teensy Loader, or open [`teensy4_j2534_fw/teensy4_j2534_fw.ino`](teensy4_j2534_fw/teensy4_j2534_fw.ino) in Arduino IDE (Board: `Teensy 4.0`, USB Type: `Serial`).
 2. **Install the Windows System-Wide J2534 Driver (`v1.3.0`):**
