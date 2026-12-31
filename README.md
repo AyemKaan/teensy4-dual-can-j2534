@@ -6,7 +6,7 @@
 
 ### Universal 32-bit & 64-bit Windows SAE J2534-1 (`04.04`) / J2534-2 PassThru Driver, Dual-FlexCAN + K-Line Bridge Firmware, Unified 2-Layer Custom PCB & Two Support-Free 3D Printable PETG Enclosures
 **Lead Systems Engineer:** [Ayem Kaan Yildirim — Automotive Systems & Energy Storage Engineer](https://kaanyildirim.com/)  
-**Single-File UAC Setup (`x86` + `x64` Embedded `/MT` Drivers) · 3-Bus Self-Test Tool · Teensy 4.0 Firmware · All-in-One Custom PCB · 2 Dedicated PETG Cases**
+**Single-File UAC Setup (`x86` + `x64` Embedded `/MD` Universal CRT Drivers) · 3-Bus Self-Test Tool · Teensy 4.0 Firmware · All-in-One Custom PCB · 2 Dedicated PETG Cases**
 
 [![Release](https://img.shields.io/badge/Release-v1.3.0%20(%20FW%201.30.00%20)-blue.svg)](https://github.com/AyemKaan/teensy4-dual-can-j2534/releases)
 [![API](https://img.shields.io/badge/SAE%20J2534-04.04%20%2B%20J2534--2%20(x86%20%2F%20x64)-success.svg)](#2-sae-j2534-1--j2534-2-protocol-capabilities)
@@ -28,7 +28,7 @@
 
 ## 1. Overview, System Architecture & Real Build Gallery
 
-**Teensy 4.0 Dual-CAN + K-Line J2534** turns a **PJRC Teensy 4.0** (`i.MXRT1062`) into a native **32-bit and 64-bit Windows SAE J2534-1 (`04.04`) & J2534-2 PassThru** interface with **zero VC++ Redistributable dependencies** and a custom **support-free 3D printable PETG enclosure**. Two hardware build options are provided:
+**Teensy 4.0 Dual-CAN + K-Line J2534** turns a **PJRC Teensy 4.0** (`i.MXRT1062`) into a native **32-bit and 64-bit Windows SAE J2534-1 (`04.04`) & J2534-2 PassThru** interface built with dynamic **`/MD` Universal CRT** (Windows 10/11 built-in Universal CRT + Microsoft VC++ 2015–2022 Runtime) and a custom **support-free 3D printable PETG enclosure**. Two hardware build options are provided:
 
 - **Option A (Recommended):** A single drop-in **Unified All-in-One 2-Layer Custom PCB (`58.58 × 25.08 × 1.60 mm`)** integrating Dual 3.3V CAN, K-Line, optional L-Line, and protected `VBATT` on one board with ready-to-fab Gerbers, BOM, and Pick-and-Place CPL files.
 - **Option B (DIY / Hand-Wired):** A modular **3.3V Dual-CAN carrier PCB** paired with a companion **`14 × 10` (`31 × 51 × 17 mm`) through-hole perfboard** for K-Line, L-Line, and `VBATT`.
@@ -57,7 +57,7 @@ flowchart LR
 | *PJRC Teensy 4.0 with top heatsink seated on the 3.3V Dual-CAN carrier (`JST-XH` OBD exit)* | *Support-free textured-PEI PETG enclosure with M3 lid screws, heatsink vents & `PROG` hole* |
 
 ### Delivered Package Components (`v1.3.0`)
-- **`Teensy4_J2534_Setup.exe` (Single-File UAC Setup):** English UI installer embedding both the 32-bit (`x86`) and 64-bit (`x64`) static `/MT` PassThru driver DLLs plus `Teensy4_J2534_Config.exe`, installing to `C:\Program Files (x86)\Teensy4_J2534\`, registering clean 32-bit (`WOW6432Node`) & 64-bit `HKLM\SOFTWARE\PassThruSupport.04.04\Teensy4_DualCAN_J2534` and `HKCU` keys with **`ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`**, and creating `Uninstall.exe` + Start Menu + Add/Remove Programs entries (`/S`, `/install`, `/uninstall`).
+- **`Teensy4_J2534_Setup.exe` (Single-File UAC Setup):** English UI installer embedding both the 32-bit (`x86`) and 64-bit (`x64`) dynamic `/MD` Universal CRT PassThru driver DLLs plus `Teensy4_J2534_Config.exe`, installing to `C:\Program Files (x86)\Teensy4_J2534\`, registering clean 32-bit (`WOW6432Node`) & 64-bit `HKLM\SOFTWARE\PassThruSupport.04.04\Teensy4_DualCAN_J2534` and `HKCU` keys with **`ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`**, and creating `Uninstall.exe` + Start Menu + Add/Remove Programs entries (`/S`, `/install`, `/uninstall`).
 - **`Teensy4_J2534_Config.exe` (Config & 3-Bus Self-Test Utility):** English UI utility with pinned `COM` port or `AUTO` (`VID_16C0` detection), API `TraceLog` (`%LOCALAPPDATA%\Teensy4_J2534\j2534_trace.log`), one-click **CAN1 + CAN2 + K-Line (`ISO14230 10.4k` + `0x66` auto-checksum) Loopback Self-Test** (`--self-test`), and optional **External OEM Voltage Mode (`12600 mV`)**.
 - **`teensy4_j2534_fw/teensy4_j2534_fw.ino` + `.hex` (`FW=1.30.00`):** Runs on Teensy 4.0 with **64-MB hardware CAN RX FIFO + `enableFIFOInterrupt()`**, ordered single-mailbox (`MB8`) TX queue (`kSwTxQueueCap = 64`) with `>35 ms` no-ACK BusOff recovery, **full `Serial2` K-Line UART + `Pin 6` L-Line driver (`KCFG`, `KTX`, `KFAST`, `K5BAUD`, `KPTX_ADD`)** servicing active CAN queues during init pulses, 16 periodic TX slots (CAN or K-Line), and calibrated `800 µs`-settled `100k/22k` `VBATT` ADC with floating-pin guard.
 - **`hardware_all_in_one_pcb/`:** DRC-verified All-in-One 2-layer custom PCB Gerbers (`RS-274X` + Excellon drill `.zip`), `BOM_AllInOne_PCB.csv`, and `CPL_PickAndPlace.csv`.
@@ -316,7 +316,7 @@ With `ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`, `CAN=1`, `CAN_P
 1. **Flash Teensy 4.0 Firmware (`FW=1.30.00`):**
    - Flash the precompiled [`teensy4_j2534_fw/build/teensy4_j2534_fw.ino.hex`](teensy4_j2534_fw/build/teensy4_j2534_fw.ino.hex) via Teensy Loader, or open [`teensy4_j2534_fw/teensy4_j2534_fw.ino`](teensy4_j2534_fw/teensy4_j2534_fw.ino) in Arduino IDE (Board: `Teensy 4.0`, USB Type: `Serial`).
 2. **Install the Windows System-Wide J2534 Driver (`v1.3.0`):**
-   - Download and run **`Teensy4_J2534_Setup.exe`** from [GitHub Releases](https://github.com/AyemKaan/teensy4-dual-can-j2534/releases) (or the repo root) → approve **UAC** → click **`"Install Driver"`**.
+   - Download and run **`Teensy4_J2534_Setup.exe`** from [GitHub Releases](https://github.com/AyemKaan/teensy4-dual-can-j2534/releases) (or extract `Teensy4_J2534_Windows_v1.3.0.zip`) → approve **UAC** → click **`"Install Driver"`**.
 3. **Verify Hardware (3-Bus Self-Test):**
    - Launch **`Teensy4_J2534_Config.exe`** and click **`"Hardware & Loopback Test"`** (or run `Teensy4_J2534_Config.exe --self-test`) to verify `CAN1`, `CAN2`, `K-Line (ISO14230 10.4k + 0x66 checksum)`, and `READ_VBATT`.
 
@@ -367,9 +367,13 @@ With `ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`, `CAN=1`, `CAN_P
 │   │   └── teensy4_j2534_fw.ino.hex                     # Precompiled firmware (FW=1.30.00)
 │   └── teensy4_j2534_fw.ino                             # Dual-FlexCAN + K-Line + VBATT firmware
 ├── LICENSE                                              # GNU General Public License v3.0 (GPL-3.0)
-├── README.md                                            # Complete English documentation
-├── Teensy4_J2534_Config.exe                             # Win32 Settings & 3-Bus Self-Test Tool
-└── Teensy4_J2534_Setup.exe                              # Single-file UAC Setup (x86/x64 DLLs)
+├── NOTICE                                               # Mandatory attribution notice (GPL-3.0 Sec. 7(b))
+└── README.md                                            # Complete English documentation
+
+# Windows binaries distributed via GitHub Releases (not committed in git):
+# - Teensy4_J2534_Setup.exe   (Single-file UAC Setup, /MD x86/x64 DLLs)
+# - Teensy4_J2534_Config.exe  (Win32 Settings & 3-Bus Self-Test Tool)
+# - Teensy4_J2534_Windows_v1.3.0.zip (Both EXEs bundled with ZIP_DEFLATED)
 ```
 
 ---
