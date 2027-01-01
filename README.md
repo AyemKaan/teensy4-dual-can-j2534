@@ -9,6 +9,7 @@
 **Single-File UAC Setup (`x86` + `x64` Embedded `/MD` Universal CRT Drivers) · 3-Bus Self-Test Tool · Teensy 4.0 Firmware · All-in-One Custom PCB · 2 Dedicated PETG Cases**
 
 [![Release](https://img.shields.io/badge/Release-v1.3.0%20(%20FW%201.30.00%20)-blue.svg)](https://github.com/AyemKaan/teensy4-dual-can-j2534/releases)
+[![Build Windows](https://github.com/AyemKaan/teensy4-dual-can-j2534/actions/workflows/build.yml/badge.svg)](https://github.com/AyemKaan/teensy4-dual-can-j2534/actions/workflows/build.yml)
 [![API](https://img.shields.io/badge/SAE%20J2534-04.04%20%2B%20J2534--2%20(x86%20%2F%20x64)-success.svg)](#2-sae-j2534-1--j2534-2-protocol-capabilities)
 [![Custom PCB](https://img.shields.io/badge/Custom%20PCB-All--in--One%2058.58%C3%9725.08%20mm%20Gerbers-10b981.svg)](#3-option-a-unified-all-in-one-2-layer-custom-pcb-recommended)
 [![Hardware](https://img.shields.io/badge/Hardware-PJRC%20Teensy%204.0%20(Dual%20FlexCAN%20%2B%20L9637D%20K--Line%20%2B%20VBATT)-orange.svg)](#4-option-b-modular-hand-wired-build-dual-can-carrier-pcb--1410-perfboard)
@@ -320,11 +321,31 @@ With `ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`, `CAN=1`, `CAN_P
 3. **Verify Hardware (3-Bus Self-Test):**
    - Launch **`Teensy4_J2534_Config.exe`** and click **`"Hardware & Loopback Test"`** (or run `Teensy4_J2534_Config.exe --self-test`) to verify `CAN1`, `CAN2`, `K-Line (ISO14230 10.4k + 0x66 checksum)`, and `READ_VBATT`.
 
+> [!NOTE]
+> ### SmartScreen, SHA-256, Build Provenance & VirusTotal Verification
+> Because this is an independent open-source (`GNU GPL-3.0`) Windows release pending **SignPath Foundation** EV code signing, Chrome may show *"Uncommon download"* or Windows SmartScreen may show *"Windows protected your PC"*. Release binaries are compiled transparently from the public C++ source on GitHub Actions (`windows-latest` MSVC `/MD` Universal CRT) with **Build Provenance Attestations** and `SHA256SUMS.txt`. After verifying integrity below, click **More info → Run anyway** (never disable antivirus software).
+> - **Verify SHA-256 checksum (PowerShell):**
+>   ```powershell
+>   Get-FileHash .\Teensy4_J2534_Setup.exe -Algorithm SHA256
+>   Get-FileHash .\Teensy4_J2534_Config.exe -Algorithm SHA256
+>   Get-FileHash .\Teensy4_J2534_Windows_v1.3.0.zip -Algorithm SHA256
+>   ```
+>   Compare against `SHA256SUMS.txt` or the [latest release notes](https://github.com/AyemKaan/teensy4-dual-can-j2534/releases/latest).
+> - **Verify GitHub Build Provenance Attestation:**
+>   ```powershell
+>   gh attestation verify .\Teensy4_J2534_Windows_v1.3.0.zip --owner AyemKaan
+>   gh attestation verify .\Teensy4_J2534_Setup.exe --owner AyemKaan
+>   ```
+> - **Check on VirusTotal:** Search any release SHA-256 at `https://www.virustotal.com/gui/search/<SHA256>` (direct links are published in every release description).
+
 ---
 
 ## 8. Repository Structure
 
 ```text
+├── .github/workflows/
+│   ├── build.yml                                        # CI: MSVC x86/x64 /MD build + CRT/export check
+│   └── release-sign.yml                                 # Release: SignPath hook + ZIP + Attestation
 ├── assets/
 │   ├── photos/
 │   │   ├── 01_full_hardware_harness.jpg                 # Complete OBD-II harness & modules
@@ -366,14 +387,22 @@ With `ISO9141=1`, `ISO14230=1`, `ISO9141_PS=1`, `ISO14230_PS=1`, `CAN=1`, `CAN_P
 │   ├── build/
 │   │   └── teensy4_j2534_fw.ino.hex                     # Precompiled firmware (FW=1.30.00)
 │   └── teensy4_j2534_fw.ino                             # Dual-FlexCAN + K-Line + VBATT firmware
+├── driver_installer/
+│   ├── setup_payload.rc                                 # Embedded x86/x64 DLL & Config resources
+│   ├── teensy_j2534_config.cpp / .rc                    # Win32 Settings & 3-Bus Self-Test Tool source
+│   └── teensy_j2534_setup.cpp                           # Single-file UAC Setup installer source
+├── build_teensy_j2534.bat                               # Portable MSVC /MD build script (vswhere)
+├── register_teensy_j2534.bat                            # Manual registry helper
+├── teensy_j2534.cpp / .def / .rc                        # x86/x64 SAE J2534-1/2 PassThru DLL source
 ├── LICENSE                                              # GNU General Public License v3.0 (GPL-3.0)
 ├── NOTICE                                               # Mandatory attribution notice (GPL-3.0 Sec. 7(b))
 └── README.md                                            # Complete English documentation
 
-# Windows binaries distributed via GitHub Releases (not committed in git):
-# - Teensy4_J2534_Setup.exe   (Single-file UAC Setup, /MD x86/x64 DLLs)
-# - Teensy4_J2534_Config.exe  (Win32 Settings & 3-Bus Self-Test Tool)
-# - Teensy4_J2534_Windows_v1.3.0.zip (Both EXEs bundled with ZIP_DEFLATED)
+# Windows binaries built & published by GitHub Actions on Releases (not committed in git):
+# - Teensy4_J2534_Setup.exe         (Single-file UAC Setup, /MD x86/x64 DLLs)
+# - Teensy4_J2534_Config.exe        (Win32 Settings & 3-Bus Self-Test Tool)
+# - Teensy4_J2534_Windows_v1.3.0.zip (EXEs + README/LICENSE/NOTICE, ZIP_DEFLATED)
+# - SHA256SUMS.txt                  (SHA-256 checksums for all Windows assets)
 ```
 
 ---

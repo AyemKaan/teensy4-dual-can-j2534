@@ -1,14 +1,8 @@
-# Private driver, installer & CAD source code (never publish to GitHub)
-# Release .exe binaries are distributed via GitHub Releases, not committed in git
+# Compiled Windows binaries (distributed via GitHub Releases / CI)
 *.exe
-teensy_j2534.cpp
-teensy_j2534.def
-teensy_j2534.rc
-teensy_j2534.dll
-teensy_j2534_x64.dll
-build_teensy_j2534.bat
-register_teensy_j2534.bat
-driver_installer/
+*.dll
+
+# Local CAD generator script
 enclosure_3d/generate_enclosure.py
 
 # Build & compiler temporaries

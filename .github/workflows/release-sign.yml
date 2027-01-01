@@ -1,0 +1,142 @@
+name: Build, Sign & Publish Release (Windows x86/x64)
+
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build/publish (e.g. v1.3.0)"
+        required: true
+        type: string
+      ref:
+        description: "Optional git ref to checkout (defaults to tag)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.event.release.tag_name || inputs.tag }}
+
+      - name: Determine release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.release.tag_name || inputs.tag }}"
+          if (-not $tag) { throw "Release tag is empty!" }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Release tag: $tag"
+
+      - name: Build x86/x64 J2534 DLLs, Config & Setup EXEs (/MD)
+        shell: cmd
+        run: call build_teensy_j2534.bat
+
+      - name: Verify dynamic /MD CRT linkage and 14 PassThru exports
+        shell: pwsh
+        run: |
+          python -c @"
+          import pathlib, re, subprocess
+          expected = [
+              'PassThruOpen','PassThruClose','PassThruConnect','PassThruDisconnect',
+              'PassThruReadMsgs','PassThruWriteMsgs','PassThruStartPeriodicMsg','PassThruStopPeriodicMsg',
+              'PassThruStartMsgFilter','PassThruStopMsgFilter','PassThruSetProgrammingVoltage',
+              'PassThruReadVersion','PassThruGetLastError','PassThruIoctl',
+          ]
+          for fn in ('teensy_j2534.dll','teensy_j2534_x64.dll','Teensy4_J2534_Config.exe','Teensy4_J2534_Setup.exe'):
+              p = pathlib.Path(fn)
+              assert p.exists(), f'Missing {fn}'
+              b = p.read_bytes()
+              dlls = sorted(set(m.decode('ascii','ignore') for m in re.findall(rb'[A-Za-z0-9_-]+\.dll', b, re.I)
+                                if any(k in m.lower() for k in (b'vcruntime', b'ucrt', b'msvcp', b'api-ms-win-crt'))))
+              assert dlls, f'Static /MT CRT detected in {fn}!'
+              print(f'[OK] {fn}: {len(b):,} B, dynamic CRT refs={len(dlls)}')
+          vs = subprocess.check_output([r'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe',
+              '-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+              '-property','installationPath'], text=True).strip()
+          vcvars = rf'{vs}\VC\Auxiliary\Build\vcvars64.bat'
+          for dll in ('teensy_j2534.dll','teensy_j2534_x64.dll'):
+              r = subprocess.run(f'call \"{vcvars}\" >nul && dumpbin /EXPORTS \"{dll}\"', shell=True, capture_output=True, text=True)
+              missing = [ex for ex in expected if re.search(rf'\b{ex}\b', r.stdout) is None]
+              assert not missing, f'Missing exports in {dll}: {missing}'
+              print(f'[OK] {dll}: 14/14 undecorated PassThru* exports verified')
+          "@
+
+      - name: Upload unsigned artifact for SignPath Foundation
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: teensy4-dual-can-j2534-unsigned
+          path: |
+            Teensy4_J2534_Setup.exe
+            Teensy4_J2534_Config.exe
+            teensy_j2534.dll
+            teensy_j2534_x64.dll
+          if-no-files-found: error
+
+      - name: Submit signing request to SignPath Foundation
+        id: signpath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: teensy4-dual-can-j2534
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ./signed-output
+
+      - name: Prepare release archive (standard default ZIP_DEFLATED) and SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          foreach ($fn in @("Teensy4_J2534_Setup.exe", "Teensy4_J2534_Config.exe")) {
+            if (Test-Path "./signed-output/$fn") {
+              Copy-Item "./signed-output/$fn" "./$fn" -Force
+              Write-Host "Using SignPath-signed $fn"
+            } else {
+              Write-Host "SIGNPATH_ORGANIZATION_ID not configured; packaging unsigned CI build of $fn."
+            }
+          }
+          New-Item -ItemType Directory -Force -Path "./dist" | Out-Null
+          $zipName = "Teensy4_J2534_Windows_${tag}.zip"
+          python -c "import zipfile; files=('Teensy4_J2534_Setup.exe','Teensy4_J2534_Config.exe','README.md','LICENSE','NOTICE'); zf=zipfile.ZipFile(r'./dist/$zipName','w',compression=zipfile.ZIP_DEFLATED); [zf.write(f,arcname=f) for f in files]; zf.close()"
+          Copy-Item "./Teensy4_J2534_Setup.exe" "./dist/Teensy4_J2534_Setup.exe" -Force
+          Copy-Item "./Teensy4_J2534_Config.exe" "./dist/Teensy4_J2534_Config.exe" -Force
+          $zipHash = (Get-FileHash -Path "./dist/$zipName" -Algorithm SHA256).Hash.ToLower()
+          $setupHash = (Get-FileHash -Path "./dist/Teensy4_J2534_Setup.exe" -Algorithm SHA256).Hash.ToLower()
+          $cfgHash = (Get-FileHash -Path "./dist/Teensy4_J2534_Config.exe" -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$zipHash  $zipName"
+            "$setupHash  Teensy4_J2534_Setup.exe"
+            "$cfgHash  Teensy4_J2534_Config.exe"
+          ) | Set-Content -Path "./dist/SHA256SUMS.txt" -Encoding ASCII
+          Get-Content "./dist/SHA256SUMS.txt"
+
+      - name: Generate GitHub Build Provenance Attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            ./dist/Teensy4_J2534_Setup.exe
+            ./dist/Teensy4_J2534_Config.exe
+            ./dist/Teensy4_J2534_Windows_${{ steps.meta.outputs.tag }}.zip
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          files: |
+            ./dist/Teensy4_J2534_Setup.exe
+            ./dist/Teensy4_J2534_Config.exe
+            ./dist/Teensy4_J2534_Windows_${{ steps.meta.outputs.tag }}.zip
+            ./dist/SHA256SUMS.txt

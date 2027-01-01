@@ -1,0 +1,76 @@
+name: Build Windows (x86 + x64 /MD)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build x86/x64 J2534 DLLs, Config & Setup EXEs (/MD)
+        shell: cmd
+        run: call build_teensy_j2534.bat
+
+      - name: Verify dynamic /MD CRT linkage and 14 PassThru exports
+        shell: pwsh
+        run: |
+          python -c @"
+          import pathlib, re, subprocess
+          expected = [
+              'PassThruOpen','PassThruClose','PassThruConnect','PassThruDisconnect',
+              'PassThruReadMsgs','PassThruWriteMsgs','PassThruStartPeriodicMsg','PassThruStopPeriodicMsg',
+              'PassThruStartMsgFilter','PassThruStopMsgFilter','PassThruSetProgrammingVoltage',
+              'PassThruReadVersion','PassThruGetLastError','PassThruIoctl',
+          ]
+          for fn in ('teensy_j2534.dll','teensy_j2534_x64.dll','Teensy4_J2534_Config.exe','Teensy4_J2534_Setup.exe'):
+              p = pathlib.Path(fn)
+              assert p.exists(), f'Missing {fn}'
+              b = p.read_bytes()
+              dlls = sorted(set(m.decode('ascii','ignore') for m in re.findall(rb'[A-Za-z0-9_-]+\.dll', b, re.I)
+                                if any(k in m.lower() for k in (b'vcruntime', b'ucrt', b'msvcp', b'api-ms-win-crt'))))
+              assert dlls, f'Static /MT CRT detected in {fn}!'
+              print(f'[OK] {fn}: {len(b):,} B, dynamic CRT refs={len(dlls)}')
+          vs = subprocess.check_output([r'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe',
+              '-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+              '-property','installationPath'], text=True).strip()
+          vcvars = rf'{vs}\VC\Auxiliary\Build\vcvars64.bat'
+          for dll in ('teensy_j2534.dll','teensy_j2534_x64.dll'):
+              r = subprocess.run(f'call \"{vcvars}\" >nul && dumpbin /EXPORTS \"{dll}\"', shell=True, capture_output=True, text=True)
+              missing = [ex for ex in expected if re.search(rf'\b{ex}\b', r.stdout) is None]
+              assert not missing, f'Missing exports in {dll}: {missing}'
+              print(f'[OK] {dll}: 14/14 undecorated PassThru* exports verified')
+          "@
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $files = @(
+            "Teensy4_J2534_Setup.exe",
+            "Teensy4_J2534_Config.exe",
+            "teensy_j2534.dll",
+            "teensy_j2534_x64.dll"
+          )
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash -Path $f -Algorithm SHA256).Hash.ToLower()
+            "$h  $f"
+          }
+          $lines | Set-Content -Path "SHA256SUMS.txt" -Encoding ASCII
+          Get-Content "SHA256SUMS.txt"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: teensy4-dual-can-j2534-windows
+          path: |
+            Teensy4_J2534_Setup.exe
+            Teensy4_J2534_Config.exe
+            teensy_j2534.dll
+            teensy_j2534_x64.dll
+            SHA256SUMS.txt

@@ -1,0 +1,34 @@
+#include <winver.h>
+
+101 RCDATA "..\\teensy_j2534.dll"
+102 RCDATA "..\\teensy_j2534_x64.dll"
+103 RCDATA "..\\Teensy4_J2534_Config.exe"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,3,0,0
+ PRODUCTVERSION 1,3,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Ayem Kaan Yildirim\0"
+            VALUE "FileDescription", "Teensy 4.0 Dual-CAN + K-Line SAE J2534-1/2 Driver Setup\0"
+            VALUE "FileVersion", "1.3.0.0\0"
+            VALUE "InternalName", "Teensy4_J2534_Setup\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Ayem Kaan Yildirim\0"
+            VALUE "OriginalFilename", "Teensy4_J2534_Setup.exe\0"
+            VALUE "ProductName", "Teensy 4.0 Dual-CAN + K-Line J2534 Driver Setup\0"
+            VALUE "ProductVersion", "1.3.0.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
